@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "composite": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowSyntheticDefaultImports": true,
+    "strict": true,
+    "noEmit": false,
+    "types": ["node"],
+    "outDir": "./dist-node",           // 添加：指定输出目录
+    "target": "ES2020",                // 添加：指定目标版本
+    "esModuleInterop": true,           // 添加：更好的模块互操作性
+    "skipLibCheck": true,              // 添加：跳过库检查
+    "baseUrl": ".",                    // 可选：基础路径
+    "paths": {                         // 可选：路径映射
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["vite.config.ts"],
+  "exclude": ["node_modules", "dist"]  // 添加：排除不必要的内容
+}
