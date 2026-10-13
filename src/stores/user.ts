@@ -1,57 +1,97 @@
-// stores/user.ts
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
-import { login as loginApi, type LoginParams, type LoginData } from '@/api/auth'
+import { ref, computed } from 'vue'
+import {
+  login as loginApi,
+  getUserInfo,
+  type LoginParams,
+  type LoginData,
+  type OrgRoleItem
+} from '@/api/auth'
 import { getToken, setToken, removeToken } from '@/utils/auth'
 
 export const useUserStore = defineStore('user', () => {
-        // ========== 确保初始值为空数组 ==========
-    const roles = ref<string[]>([])
-    const token = ref<string>(getToken())
-    const username = ref<string>('')
-    const realName = ref<string>('')
-    const roleType = ref<string>('')
-    const permissions = ref<string[]>([])
-    const userId = ref<number | undefined>(undefined)
-    const pharmacyId = ref<number | undefined>(undefined)
+  // ========== state ==========
+  const token = ref<string>(getToken())
+  const userId = ref<number | undefined>(undefined)
+  const username = ref<string>('')
+  const realName = ref<string>('')
+  const permissions = ref<string[]>([])
+  const orgRoles = ref<OrgRoleItem[]>([])   // ← 新
 
-    async function login(params: LoginParams) {
-        const data: LoginData = await loginApi(params)  // ← 直接得到 LoginData
-        if (data?.token) {
-            token.value = data.token
-            setToken(data.token)
-            userId.value = data.userId
-            username.value = data.username || ''
-            realName.value = data.realName || data.username || ''
-            roleType.value = data.roleType || ''
-            permissions.value = data.permissions || []
-            pharmacyId.value = data.pharmacyId
-        }
-        return data
+  // ========== getters ==========
+  const hasPermission = computed(() => {
+    return (code: string) => {
+      if (!code) return true
+      return permissions.value.includes(code)
     }
+  })
 
-    function logout() {
-        token.value = ''
-        username.value = ''
-        realName.value = ''
-        roleType.value = ''
-        permissions.value = []
-        roles.value = []
-        userId.value = undefined
-        pharmacyId.value = undefined
-        removeToken()
-    }
+  // 超管判定：userId === -1
+  const isSuperAdmin = computed(() => userId.value === -1)
 
-    return {
-        token,
-        userId,
-        username,
-        realName,
-        roleType,
-        roles,
-        permissions,
-        pharmacyId,
-        login,
-        logout,
+  // ========== actions ==========
+  async function login(params: LoginParams) {
+    const data: LoginData = await loginApi(params)
+    if (data?.token) {
+      applyUserData(data)
     }
+    return data
+  }
+
+  async function fetchUserInfo() {
+    const data = await getUserInfo()
+    if (data) {
+      applyUserData(data)
+    }
+    return data
+  }
+
+  function applyUserData(data: any) {
+    if (data.token) {
+      token.value = data.token
+      setToken(data.token)
+    }
+    if (data.userId) {
+      userId.value = data.userId
+    }
+    if (data.username) {
+      username.value = data.username
+    }
+    if (data.realName || data.username) {
+      realName.value = data.realName || data.username
+    }
+    if (data.permissions) {
+      permissions.value = data.permissions
+    }
+    if (data.orgRoles) {
+      orgRoles.value = data.orgRoles   // ← 新
+    }
+  }
+
+  function logout() {
+    token.value = ''
+    userId.value = undefined
+    username.value = ''
+    realName.value = ''
+    permissions.value = []
+    orgRoles.value = []   // ← 新
+    removeToken()
+  }
+
+  return {
+    // state
+    token,
+    userId,
+    username,
+    realName,
+    permissions,
+    orgRoles,
+    // getters
+    hasPermission,
+    isSuperAdmin,
+    // actions
+    login,
+    fetchUserInfo,
+    logout,
+  }
 })

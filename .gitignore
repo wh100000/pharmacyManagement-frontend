@@ -31,3 +31,13 @@ Thumbs.db
 
 # 测试覆盖率
 coverage/
+
+# 分析报告
+stats.html
+
+# 构建临时产物
+dist-node/
+
+# 本地临时文件
+src/文件夹目录.bat
+*.local

@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, nextTick } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import type { TableRow } from '@/types/table'
 import { Search, Refresh, Plus } from '@element-plus/icons-vue'
+import { PERM } from '@/constants/permission'
 import {
   getRolePage,
   createRole,
   updateRole,
   deleteRole,
+  getRoleReferences,
   type Role,
   type RoleQuery,
+  type RoleReferences,
   type RoleForm
 } from '@/api/role'
 import {
@@ -17,13 +21,13 @@ import {
   assignRolePermissions,
   type Permission
 } from '@/api/permission'
-
+import { PAGINATION_DEFAULTS } from '@/config/pagination'
 // ===== 查询条件 =====
 const query = reactive<RoleQuery>({
-  pageNum: 1,
-  pageSize: 10,
-  roleName: '',
-  roleCode: ''
+  pageNum: PAGINATION_DEFAULTS.pageNum,
+  pageSize: PAGINATION_DEFAULTS.pageSize,
+  keyword: '',
+  status: undefined
 })
 
 // ===== 表格数据 =====
@@ -51,22 +55,12 @@ function handleSearch() {
 }
 
 function handleReset() {
-  query.roleName = ''
-  query.roleCode = ''
+  query.keyword = ''
+  query.status = undefined
   query.pageNum = 1
   fetchList()
 }
 
-function handleSizeChange(size: number) {
-  query.pageSize = size
-  query.pageNum = 1
-  fetchList()
-}
-
-function handleCurrentChange(page: number) {
-  query.pageNum = page
-  fetchList()
-}
 
 // ===== 全选/全不选 =====
 function handleCheckAll() {
@@ -143,11 +137,51 @@ function getAllNodeKeys(nodes: Permission[]): number[] {
     return keys
 }
 
+const deleteDialogVisible = ref(false)
+const currentDeleteRow = ref<Role | null>(null)
+const currentRefs = ref<RoleReferences>({
+  isSystem: false,
+  orgRoleCount: 0,
+  rolePermissionCount: 0
+})
+function showDeleteDialog(row: Role, refs: RoleReferences) {
+  currentDeleteRow.value = row
+  currentRefs.value = refs
+  deleteDialogVisible.value = true
+}
+async function handleDelete(row: TableRow<Role>) {
+  try {
+    const refs = await getRoleReferences(row.id)
 
+    // 系统内置 或 有引用 → 弹提示
+    const hasRefs = refs.isSystem
+                 || refs.orgRoleCount > 0
+                 || refs.rolePermissionCount > 0
 
+    if (!hasRefs) {
+      await ElMessageBox.confirm(
+        `确定删除角色「${row.roleName}」吗？`,
+        '提示',
+        { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+      )
+      await deleteRole(row.id)
+      ElMessage.success('删除成功')
+      fetchList()
+      return
+    }
+
+    showDeleteDialog(row, refs)
+
+  } catch (e: any) {
+    if (e !== 'cancel') {
+      console.error('删除失败:', e)
+    }
+  }
+}
 // ===== 新增/编辑弹窗 =====
 const formDialogVisible = ref(false)
 const dialogMode = ref<'add' | 'edit'>('add')
+const currentIsSystem = ref(false)   
 const formRef = ref<FormInstance>()
 const submitting = ref(false)
 const form = reactive<RoleForm>({
@@ -167,6 +201,7 @@ function resetForm() {
   form.roleName = ''
   form.description = ''
   formRef.value?.clearValidate()
+  currentIsSystem.value = false  
 }
 
 function handleAdd() {
@@ -175,13 +210,14 @@ function handleAdd() {
   formDialogVisible.value = true
 }
 
-function handleEdit(row: Role) {
+function handleEdit(row: TableRow<Role>) {
   resetForm()
   dialogMode.value = 'edit'
   form.id = row.id
   form.roleCode = row.roleCode
   form.roleName = row.roleName
   form.description = row.description || ''
+  currentIsSystem.value = row.isSystem === 1
   formDialogVisible.value = true
 }
 
@@ -208,21 +244,7 @@ async function submitForm() {
   })
 }
 
-// ===== 删除 =====
-async function handleDelete(row: Role) {
-  try {
-    await ElMessageBox.confirm(`确定删除角色「${row.roleName}」吗？删除后不可恢复。`, '提示', {
-      type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消'
-    })
-    await deleteRole(row.id)
-    ElMessage.success('删除成功')
-    fetchList()
-  } catch (e) {
-    if (e !== 'cancel') console.error('删除角色失败:', e)
-  }
-}
+
 
 // ===== 权限分配弹窗 =====
 const permDialogVisible = ref(false)
@@ -251,7 +273,7 @@ async function fetchPermissionTree() {
   }
 }
 
-async function handleAssignPermission(row: Role) {
+async function handleAssignPermission(row: TableRow<Role>) {
   currentRole.value = row
   permDialogVisible.value = true
   await fetchPermissionTree()
@@ -259,6 +281,7 @@ async function handleAssignPermission(row: Role) {
   permTreeLoading.value = true
   try {
     const checkedIds = await getRolePermissions(row.id)
+    console.log('角色已有权限ID:', checkedIds)  
     await nextTick()
     permTreeRef.value?.setCheckedKeys(checkedIds || [])
   } catch (e) {
@@ -278,24 +301,15 @@ onMounted(fetchList)
     <!-- 搜索栏 -->
     <el-card shadow="never" class="search-card">
       <el-form :model="query" inline @submit.prevent>
-        <el-form-item label="角色名称">
-          <el-input
-            v-model="query.roleName"
-            placeholder="请输入角色名称"
-            clearable
-            style="width: 200px"
-            @keyup.enter="handleSearch"
-          />
-        </el-form-item>
-        <el-form-item label="角色编码">
-          <el-input
-            v-model="query.roleCode"
-            placeholder="请输入角色编码"
-            clearable
-            style="width: 180px"
-            @keyup.enter="handleSearch"
-          />
-        </el-form-item>
+       <el-form-item label="关键词">
+  <el-input
+    v-model="query.keyword"
+    placeholder="角色名称/编码"
+    clearable
+    style="width: 200px"
+    @keyup.enter="handleSearch"
+  />
+</el-form-item>
         <el-form-item>
           <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
           <el-button :icon="Refresh" @click="handleReset">重置</el-button>
@@ -310,7 +324,13 @@ onMounted(fetchList)
       </div>
 
       <el-table v-loading="loading" :data="list" border stripe style="width: 100%">
-        <el-table-column type="index" label="序号" width="60" align="center" />
+        <el-table-column label="类型" width="100" align="center">
+  <template #default="{ row }">
+    <el-tag v-if="row.isSystem === 1" type="warning" size="small">系统</el-tag>
+    <el-tag v-else type="info" size="small">自定义</el-tag>
+  </template>
+</el-table-column>
+        <!-- <el-table-column type="index" label="序号" width="60" align="center" /> -->
         <el-table-column prop="id" label="角色ID" width="90" />
         <el-table-column prop="roleCode" label="角色编码" width="160" show-overflow-tooltip />
         <el-table-column prop="roleName" label="角色名称" min-width="140" show-overflow-tooltip />
@@ -326,25 +346,23 @@ onMounted(fetchList)
             >
               分配权限
             </el-button>
-            <el-button link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
-            <el-button link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            <el-button v-permission="PERM.ROLE_EDIT"  link type="primary" size="small" 
+            :disabled="row.isSystem === 1"
+            @click="handleEdit(row)">编辑</el-button>
+            <el-button v-permission="PERM.ROLE_DELETE"  link type="danger" size="small" 
+            :disabled="row.isSystem === 1"
+            @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
 
       <!-- 分页 -->
-      <div class="pagination">
-        <el-pagination
-          v-model:current-page="query.pageNum"
-          v-model:page-size="query.pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          layout="total, sizes, prev, pager, next, jumper"
-          background
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
-      </div>
+            <MyPagination
+  v-model:page-num="query.pageNum"
+  v-model:page-size="query.pageSize"
+  :total="total"
+  @change="fetchList"
+/>
     </el-card>
 
     <!-- 新增/编辑弹窗 -->
@@ -380,7 +398,28 @@ onMounted(fetchList)
         <el-button type="primary" :loading="submitting" @click="submitForm">确定</el-button>
       </template>
     </el-dialog>
-
+<el-dialog v-model="deleteDialogVisible" title="无法删除" width="480px">
+  <div v-if="currentDeleteRow" class="delete-dialog-body">
+    <p>角色「<b>{{ currentDeleteRow.roleName }}</b>」存在以下情况：</p>
+    <ul class="ref-list">
+      <li v-if="currentRefs.isSystem" class="system-tip">
+        ⚠️ 系统内置角色，不能删除
+      </li>
+      <li v-if="currentRefs.orgRoleCount > 0">
+        组织角色：{{ currentRefs.orgRoleCount }} 个
+      </li>
+      <li v-if="currentRefs.rolePermissionCount > 0">
+        已分配权限：{{ currentRefs.rolePermissionCount }} 个
+      </li>
+    </ul>
+    <p class="tip">
+      请先解除以上关联，或改用<b>禁用</b>功能。
+    </p>
+  </div>
+  <template #footer>
+    <el-button type="primary" @click="deleteDialogVisible = false">知道了</el-button>
+  </template>
+</el-dialog>
     <!-- 权限分配弹窗 -->
 <el-dialog
     v-model="permDialogVisible"
@@ -487,5 +526,9 @@ onMounted(fetchList)
 .perm-tree-container::-webkit-scrollbar-thumb {
     background: #c0c4cc;
     border-radius: 3px;
+}
+.system-tip {
+  color: #e6a23c;
+  font-weight: 600;
 }
 </style>

@@ -2,6 +2,9 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Search, Refresh, Plus } from '@element-plus/icons-vue'
+import { PERM } from '@/constants/permission'
+import type { TableRow } from '@/types/table'
+import type { CascaderChangeValue } from '@/types/element-plus'
 import {
   getPharmacyPage,
   createPharmacy,
@@ -9,17 +12,23 @@ import {
   deletePharmacy,
   enablePharmacy,
   disablePharmacy,
+  getPharmacyReferences,        
+  cascadeDeletePharmacy,          
   type Pharmacy,
   type PharmacyQuery,
-  type PharmacyForm
+  type PharmacyForm,
+  type PharmacyReferences        
 } from '@/api/pharmacy'
+import { getRegionTree, getRegionPath, type RegionNode } from '@/api/region'
+import { PAGINATION_DEFAULTS } from '@/config/pagination'
 
 // ===== 查询条件 =====
 const query = reactive<PharmacyQuery>({
-  pageNum: 1,
-  pageSize: 10,
-  name: '',
-  region: ''
+  pageNum: PAGINATION_DEFAULTS.pageNum,
+  pageSize: PAGINATION_DEFAULTS.pageSize,
+  keyword: '',
+  regionCode: '',
+  status: 1 
 })
 
 // ===== 表格数据 =====
@@ -31,7 +40,12 @@ const loading = ref(false)
 async function fetchList() {
   loading.value = true
   try {
-    const res = await getPharmacyPage(query)
+        const params: any = { ...query }
+    // 去掉空字符串参数
+    Object.keys(params).forEach(k => {
+      if (params[k] === '' || params[k] == null) delete params[k]
+    })
+    const res = await getPharmacyPage(params)
     list.value = res.records || []
     total.value = res.total || 0
   } catch (e) {
@@ -47,22 +61,15 @@ function handleSearch() {
 }
 
 function handleReset() {
-  query.name = ''
-  query.region = ''
+  query.keyword = ''
+  query.regionCode = ''
+   query.status = 1 
+   showDisabled.value = false 
+  queryRegionPath.value = [] 
   query.pageNum = 1
   fetchList()
 }
 
-function handleSizeChange(size: number) {
-  query.pageSize = size
-  query.pageNum = 1
-  fetchList()
-}
-
-function handleCurrentChange(page: number) {
-  query.pageNum = page
-  fetchList()
-}
 
 // ===== 新增/编辑弹窗 =====
 const formDialogVisible = ref(false)
@@ -71,30 +78,40 @@ const formRef = ref<FormInstance>()
 const submitting = ref(false)
 const form = reactive<PharmacyForm>({
   name: '',
-  code: '',
-  region: '',
+  regionCode: '',
   address: '',
-  phone: ''
+  contactPhone: ''
 })
 const formRules: FormRules<PharmacyForm> = {
   name: [{ required: true, message: '请输入药房名称', trigger: 'blur' }],
-  code: [{ required: true, message: '请输入药房编码', trigger: 'blur' }],
-  region: [{ required: true, message: '请输入所属区域', trigger: 'blur' }],
-  address: [{ required: true, message: '请输入药房地址', trigger: 'blur' }],
-  phone: [
-    { required: true, message: '请输入联系电话', trigger: 'blur' },
+  regionCode: [{ required: true, message: '请输入所属区域编码', trigger: 'blur' }],
+  address: [
+    { max: 200, message: '地址最多 200 字', trigger: 'blur' }
+  ],
+  contactPhone: [
+    {  message: '请输入联系电话', trigger: 'blur' },
     { pattern: /^1[3-9]\d{9}$|^0\d{2,3}-?\d{7,8}$/, message: '请输入正确的电话号码', trigger: 'blur' }
   ]
 }
 const dialogTitle = computed(() => (dialogMode.value === 'add' ? '新增药房' : '编辑药房'))
+// ===== 查询条件里的区域级联 =====
+const queryRegionPath = ref<string[]>([])
+// 查询栏用：允许选任意一级
+const queryCascaderProps = {
+  value: 'code',
+  label: 'name',
+  children: 'children',
+  checkStrictly: true,    // ← 允许选省/市/区
+  emitPath: true
+}
+
 
 function resetForm() {
   form.id = undefined
   form.name = ''
-  form.code = ''
-  form.region = ''
+  form.regionCode = ''
   form.address = ''
-  form.phone = ''
+  form.contactPhone = ''
   formRef.value?.clearValidate()
 }
 
@@ -104,15 +121,37 @@ function handleAdd() {
   formDialogVisible.value = true
 }
 
-function handleEdit(row: Pharmacy) {
+// ===== 区域级联 =====
+const regionPath = ref<string[]>([])          // 例如 ['110000', '110100', '110101']
+const regionOptions = ref<RegionNode[]>([])          // 省市区树
+
+const cascaderProps = {
+  value: 'code',
+  label: 'name',
+  children: 'children',
+  checkStrictly: false,   // 必须选到区
+  emitPath: true
+}
+
+async function handleEdit(row: TableRow<Pharmacy>) {
   resetForm()
   dialogMode.value = 'edit'
   form.id = row.id
   form.name = row.name
-  form.code = row.code
-  form.region = row.region
+
+  form.regionCode = row.regionCode
   form.address = row.address
-  form.phone = row.phone
+  form.contactPhone = row.contactPhone
+    // 反显级联路径（需后端返回，或前端根据 code 匹配）
+ // 用 code 反查级联路径
+  if (row.regionCode) {
+    try {
+      regionPath.value = await getRegionPath(row.regionCode)
+    } catch (e) {
+      console.error('查询区域路径失败:', e)
+      regionPath.value = []
+    }
+  }
   formDialogVisible.value = true
 }
 
@@ -138,7 +177,12 @@ async function submitForm() {
     }
   })
 }
-
+const showDisabled = ref(false) 
+function handleShowDisabledChange(val: boolean) {
+  query.status = val ? undefined : 1
+  query.pageNum = 1
+  fetchList()
+}
 // ===== 启用/禁用 =====
 async function handleToggleStatus(row: Pharmacy) {
   const action = row.status === 1 ? '禁用' : '启用'
@@ -159,20 +203,84 @@ async function handleToggleStatus(row: Pharmacy) {
     if (e !== 'cancel') console.error(`${action}药房失败:`, e)
   }
 }
+// ===== 删除弹窗 =====
+const deleteDialogVisible = ref(false)
+const currentDeleteRow = ref<Pharmacy | null>(null)
+const currentRefs = ref<PharmacyReferences>({
+  orgRoleCount: 0,
+  drugStockCount: 0,
+  deviceCount: 0,
+  prescriptionCount: 0
+})
+const deleteMode = ref<'block' | 'cascade'>('block')
+const deleting = ref(false)
 
-// ===== 删除 =====
-async function handleDelete(row: Pharmacy) {
+function showDeleteDialog(row: Pharmacy, refs: PharmacyReferences) {
+  currentDeleteRow.value = row
+  currentRefs.value = refs
+  deleteMode.value = 'block'
+  deleteDialogVisible.value = true
+}
+
+async function confirmCascadeDelete() {
+  if (!currentDeleteRow.value) return
+
   try {
-    await ElMessageBox.confirm(`确定删除药房「${row.name}」吗？`, '提示', {
-      type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消'
-    })
-    await deletePharmacy(row.id)
-    ElMessage.success('删除成功')
+    await ElMessageBox.confirm(
+      `确定级联删除药房「${currentDeleteRow.value.name}」及其所有关联数据吗？此操作不可恢复！`,
+      '危险操作',
+      {
+        type: 'error',
+        confirmButtonText: '确认删除',
+        cancelButtonText: '取消'
+      }
+    )
+
+    deleting.value = true
+    await cascadeDeletePharmacy(currentDeleteRow.value.id)
+    ElMessage.success('级联删除成功')
+    deleteDialogVisible.value = false
     fetchList()
-  } catch (e) {
-    if (e !== 'cancel') console.error('删除药房失败:', e)
+  } catch (e: any) {
+    if (e !== 'cancel') {
+      console.error('级联删除失败:', e)
+    }
+  } finally {
+    deleting.value = false
+  }
+}
+// ===== 删除 =====
+async function handleDelete(row: TableRow<Pharmacy>) {
+  try {
+    // 1. 先查关联
+    const refs = await getPharmacyReferences(row.id)
+
+    const hasRefs = refs.orgRoleCount > 0
+                 || refs.drugStockCount > 0
+                 || refs.deviceCount > 0
+                 || refs.prescriptionCount > 0
+
+    // 2. 无关联 → 直接删
+    if (!hasRefs) {
+      await ElMessageBox.confirm(
+        `确定删除药房「${row.name}」吗？`,
+        '提示',
+        { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+      )
+      await deletePharmacy(row.id)
+      ElMessage.success('删除成功')
+      fetchList()
+      return
+    }
+
+    // 3. 有关联 → 弹选择框
+    await showDeleteDialog(row, refs)
+
+  } catch (e: any) {
+    if (e !== 'cancel') {
+      // 全局异常处理器已弹，这里兜底
+      console.error('删除失败:', e)
+    }
   }
 }
 
@@ -184,7 +292,28 @@ function statusText(status: number): string {
   return status === 1 ? '正常' : '禁用'
 }
 
-onMounted(fetchList)
+// 区域选项加载（示例：实际从接口获取）
+async function loadRegionOptions() {
+    try {
+    regionOptions.value = await getRegionTree()
+  } catch (e) {
+    console.error('加载行政区划失败:', e)
+  }
+}
+
+// 级联变化：取最后一级编码写入 form.regionCode
+function handleRegionChange(path: CascaderChangeValue | null) {
+  form.regionCode = path && path.length ? path[path.length - 1] : ''
+}
+function handleQueryRegionChange(path: CascaderChangeValue | null) {
+  query.regionCode = path && path.length ? path[path.length - 1] : ''
+}
+
+
+onMounted(() => {
+  fetchList()
+  loadRegionOptions()
+})
 </script>
 
 <template>
@@ -194,22 +323,33 @@ onMounted(fetchList)
       <el-form :model="query" inline @submit.prevent>
         <el-form-item label="药房名称">
           <el-input
-            v-model="query.name"
+            v-model="query.keyword"
             placeholder="请输入药房名称"
             clearable
             style="width: 200px"
             @keyup.enter="handleSearch"
           />
         </el-form-item>
-        <el-form-item label="区域">
-          <el-input
-            v-model="query.region"
-            placeholder="请输入区域"
-            clearable
-            style="width: 160px"
-            @keyup.enter="handleSearch"
-          />
-        </el-form-item>
+<el-form-item label="所属区域">
+  <el-cascader
+    v-model="queryRegionPath"
+    :options="regionOptions"
+    :props="queryCascaderProps"
+    clearable
+    filterable
+    placeholder="请选择省/市/区"
+    style="width: 260px"
+    @change="handleQueryRegionChange"
+  />
+</el-form-item>
+<!-- <el-form-item>
+  <el-checkbox
+    v-model="showDisabled"
+    @change="handleShowDisabledChange"
+  >
+    显示禁用
+  </el-checkbox>
+</el-form-item> -->
         <el-form-item>
           <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
           <el-button :icon="Refresh" @click="handleReset">重置</el-button>
@@ -220,17 +360,16 @@ onMounted(fetchList)
     <!-- 表格 -->
     <el-card shadow="never" class="table-card">
       <div class="toolbar">
-        <el-button type="primary" :icon="Plus" @click="handleAdd">新增药房</el-button>
+        <el-button v-permission="PERM.PHARMACY_CREATE"  type="primary" :icon="Plus" @click="handleAdd">新增药房</el-button>
       </div>
 
       <el-table v-loading="loading" :data="list" border stripe style="width: 100%">
-        <el-table-column type="index" label="序号" width="60" align="center" />
-        <el-table-column prop="id" label="药房ID" width="90" />
-        <el-table-column prop="name" label="药房名称" min-width="160" show-overflow-tooltip />
+        <el-table-column type="index" label="序号" width="70" align="center" />
+        <el-table-column prop="name" label="药房名称" min-width="100" show-overflow-tooltip />
         <el-table-column prop="code" label="编码" width="140" show-overflow-tooltip />
-        <el-table-column prop="region" label="区域" width="120" show-overflow-tooltip />
+        <el-table-column prop="region" label="区域" width="200" show-overflow-tooltip />
         <el-table-column prop="address" label="地址" min-width="200" show-overflow-tooltip />
-        <el-table-column prop="phone" label="电话" width="140" />
+        <el-table-column prop="contactPhone" label="联系电话" width="140" />
         <el-table-column label="状态" width="90" align="center">
           <template #default="{ row }">
             <el-tag :type="statusTagType(row.status)">{{ statusText(row.status) }}</el-tag>
@@ -238,35 +377,78 @@ onMounted(fetchList)
         </el-table-column>
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
-            <el-button
+            <el-button v-permission="PERM.PHARMACY_EDIT"  link type="primary" size="small" @click="handleEdit(row)">编辑</el-button>
+            <!-- <el-button
               link
               :type="row.status === 1 ? 'warning' : 'success'"
               size="small"
               @click="handleToggleStatus(row)"
             >
               {{ row.status === 1 ? '禁用' : '启用' }}
-            </el-button>
-            <el-button link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+            </el-button> -->
+            <el-button v-permission="PERM.PHARMACY_DELETE"  link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
 
       <!-- 分页 -->
-      <div class="pagination">
-        <el-pagination
-          v-model:current-page="query.pageNum"
-          v-model:page-size="query.pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          layout="total, sizes, prev, pager, next, jumper"
-          background
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
-      </div>
+            <MyPagination
+  v-model:page-num="query.pageNum"
+  v-model:page-size="query.pageSize"
+  :total="total"
+  @change="fetchList"
+/>
     </el-card>
+<el-dialog
+  v-model="deleteDialogVisible"
+  title="删除药房"
+  width="480px"
+>
+  <div v-if="currentDeleteRow" class="delete-dialog-body">
+    <p>药房「<b>{{ currentDeleteRow.name }}</b>」存在以下关联数据：</p>
+    <ul class="ref-list">
+      <li v-if="currentRefs.orgRoleCount > 0">
+        组织角色：{{ currentRefs.orgRoleCount }} 条
+      </li>
+      <li v-if="currentRefs.drugStockCount > 0">
+        库存记录：{{ currentRefs.drugStockCount }} 条
+      </li>
+      <li v-if="currentRefs.deviceCount > 0">
+        设备绑定：{{ currentRefs.deviceCount }} 台
+      </li>
+      <li v-if="currentRefs.prescriptionCount > 0">
+        处方记录：{{ currentRefs.prescriptionCount }} 条
+      </li>
+    </ul>
+    <p class="tip">请选择处理方式：</p>
+    <el-radio-group v-model="deleteMode">
+      <el-radio value="block">仅提示，我先手动处理</el-radio>
+      <el-radio value="cascade">级联删除（数据一并删除）</el-radio>
+    </el-radio-group>
+    <p v-if="deleteMode === 'cascade'" class="danger-tip">
+      ⚠️ 级联删除会同时删除库存、处方等数据，且不可恢复，请谨慎操作
+    </p>
+  </div>
 
+  <template #footer>
+    <el-button @click="deleteDialogVisible = false">取消</el-button>
+    <el-button
+      v-if="deleteMode === 'cascade'"
+      type="danger"
+      :loading="deleting"
+      @click="confirmCascadeDelete"
+    >
+      确定级联删除
+    </el-button>
+    <el-button
+      v-else
+      type="primary"
+      @click="deleteDialogVisible = false"
+    >
+      知道了
+    </el-button>
+  </template>
+</el-dialog>
     <!-- 新增/编辑弹窗 -->
     <el-dialog
       v-model="formDialogVisible"
@@ -283,17 +465,28 @@ onMounted(fetchList)
         <el-form-item label="药房名称" prop="name">
           <el-input v-model="form.name" placeholder="请输入药房名称" />
         </el-form-item>
-        <el-form-item label="编码" prop="code">
-          <el-input v-model="form.code" placeholder="请输入药房编码" />
-        </el-form-item>
-        <el-form-item label="区域" prop="region">
-          <el-input v-model="form.region" placeholder="请输入所属区域" />
-        </el-form-item>
-        <el-form-item label="地址" prop="address">
-          <el-input v-model="form.address" placeholder="请输入药房地址" />
-        </el-form-item>
-        <el-form-item label="电话" prop="phone">
-          <el-input v-model="form.phone" placeholder="请输入联系电话" />
+         <el-form-item label="所属区域" prop="regionCode">
+  <el-cascader
+    v-model="regionPath"
+    :options="regionOptions"
+    :props="cascaderProps"
+    clearable
+    filterable
+    placeholder="请选择省/市/区"
+    style="width: 100%"
+    @change="handleRegionChange"
+  />
+</el-form-item>
+
+<el-form-item label="详细地址" prop="address">
+  <el-input
+    v-model="form.address"
+    placeholder="请输入详细地址（街道、门牌号等）"
+    clearable
+  />
+</el-form-item>
+        <el-form-item label="联系电话" prop="contactPhone">
+          <el-input v-model="form.contactPhone" placeholder="请输入联系电话" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -323,5 +516,40 @@ onMounted(fetchList)
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+.address-group {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.region-cascader {
+  flex: 0 0 220px;
+}
+
+.detail-input {
+  flex: 1;
+}
+
+.delete-dialog-body {
+  line-height: 1.8;
+}
+
+.ref-list {
+  padding-left: 20px;
+  margin: 8px 0;
+  color: #f56c6c;
+}
+
+.tip {
+  margin-top: 12px;
+  color: #606266;
+}
+
+.danger-tip {
+  margin-top: 8px;
+  color: #f56c6c;
+  font-size: 13px;
 }
 </style>

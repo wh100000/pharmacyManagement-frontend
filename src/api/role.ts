@@ -1,6 +1,6 @@
 import request from '@/utils/request'
 
-// 分页结果（与后端 MyBatis-Plus Page 结构约定一致）
+// 分页结果
 export interface PageResult<T> {
   records: T[]
   total: number
@@ -14,15 +14,18 @@ export interface Role {
   roleCode: string
   roleName: string
   description?: string
+  isSystem?: number
+  status?: number
   createTime?: string
+  updateTime?: string
 }
 
 // 分页查询参数
 export interface RoleQuery {
   pageNum: number
   pageSize: number
-  roleName?: string
-  roleCode?: string
+  keyword?: string
+  status?: number
 }
 
 // 新增/编辑表单
@@ -39,33 +42,39 @@ export interface RoleOption {
   roleName: string
   roleCode: string
 }
-/**
- * 获取所有角色列表（下拉选择用）
- */
-export const getAllRoles = () => {
-    return request.get('/role/list')
-}
-// 分页查询角色 GET /api/role/page
+
+// 分页查询角色
 export function getRolePage(params: RoleQuery): Promise<PageResult<Role>> {
   return request.get('/role/page', { params }) as unknown as Promise<PageResult<Role>>
 }
 
-// 获取所有角色 GET /api/role/list
+// 获取所有角色（下拉）
 export function getRoleList(): Promise<RoleOption[]> {
   return request.get('/role/list') as unknown as Promise<RoleOption[]>
 }
 
-// 新增角色 POST /api/role
+// 新增角色
 export function createRole(data: RoleForm): Promise<Role> {
   return request.post('/role', data) as unknown as Promise<Role>
 }
 
-// 编辑角色 PUT /api/role/{id}
+// 编辑角色
 export function updateRole(id: number, data: RoleForm): Promise<Role> {
   return request.put(`/role/${id}`, data) as unknown as Promise<Role>
 }
 
-// 删除角色 DELETE /api/role/{id}
+// 删除角色
 export function deleteRole(id: number): Promise<void> {
   return request.delete(`/role/${id}`) as unknown as Promise<void>
+}
+
+// 删除引用统计
+export interface RoleReferences {
+  orgRoleCount: number          // ← 改
+  rolePermissionCount: number
+  isSystem: boolean
+}
+
+export function getRoleReferences(id: number) {
+  return request.get(`/role/${id}/references`)
 }

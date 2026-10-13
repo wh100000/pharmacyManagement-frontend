@@ -1,49 +1,53 @@
 <script setup lang="ts">
-// 通用 ECharts 容器：负责初始化、自适应 resize、销毁
 import * as echarts from 'echarts'
 import type { EChartsOption } from 'echarts'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   option: EChartsOption
-}>()
+  height?: string
+}>(), {
+  height: '300px'
+})
 
 const chartRef = ref<HTMLDivElement>()
 let chart: echarts.ECharts | null = null
 let resizeObserver: ResizeObserver | null = null
+let rafId: number | null = null
 
 function initChart() {
   if (!chartRef.value) return
   chart = echarts.init(chartRef.value)
-  chart.setOption(props.option)
-  // 监听容器尺寸变化，自动 resize
-  resizeObserver = new ResizeObserver(() => chart?.resize())
+  chart.setOption(props.option, true)
+
+  resizeObserver = new ResizeObserver(() => {
+    if (rafId) cancelAnimationFrame(rafId)
+    rafId = requestAnimationFrame(() => chart?.resize())
+  })
   resizeObserver.observe(chartRef.value)
 }
 
-// option 变化时更新图表（notMerge = true 全量替换）
 watch(
   () => props.option,
   (val) => chart?.setOption(val, true),
-  { deep: true }
+  { deep: false, flush: 'post' }
 )
 
 onMounted(initChart)
 
 onBeforeUnmount(() => {
+  if (rafId) cancelAnimationFrame(rafId)
   resizeObserver?.disconnect()
+  resizeObserver = null
   chart?.dispose()
   chart = null
 })
 </script>
 
 <template>
-  <div ref="chartRef" class="base-chart" />
+  <div
+    ref="chartRef"
+    class="base-chart"
+    :style="{ width: '100%', height: props.height }"
+  />
 </template>
-
-<style scoped>
-.base-chart {
-  width: 100%;
-  height: 100%;
-}
-</style>

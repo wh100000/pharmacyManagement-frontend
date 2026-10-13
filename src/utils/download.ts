@@ -33,7 +33,19 @@ export async function downloadFile(
         throw e
     }
 }
+const downloadingSet = new Set<string>()
 
+const lastDownloadTime: Record<string, number> = {}
+const COOLDOWN = 2000   // 2 秒
+
+export async function downloadExcelOnce(url: string, fileName: string) {
+  const now = Date.now()
+  if (lastDownloadTime[url] && now - lastDownloadTime[url] < COOLDOWN) {
+    return
+  }
+  lastDownloadTime[url] = now
+  await downloadExcel(url, fileName)
+}
 
 
 // export async function downloadExcel(url: string, fileName: string) {

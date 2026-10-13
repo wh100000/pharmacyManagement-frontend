@@ -3,7 +3,8 @@
         <!-- 左侧菜单栏 -->
         <el-aside :width="isCollapse ? '64px' : '210px'" class="aside">
             <div class="logo">
-                <el-icon :size="24" color="#fff"><FirstAidKit /></el-icon>
+                <!-- <el-icon :size="24" color="#fff"><FirstAidKit /></el-icon> -->
+                <img src="/logo.png" alt="药房管理系统" class="logo-img" width="60" height="60" />
                 <span v-show="!isCollapse" class="logo-text">{{ systemTitle }}</span>
             </div>
             <el-menu
@@ -27,8 +28,8 @@
                         </template>
                         <el-menu-item
                             v-for="child in item.children"
-                            :key="child.path"
-                            :index="child.path"
+                            :key="child.path || child.title"
+                            :index="child.path || ''"
                         >
                             <el-icon><component :is="child.icon" /></el-icon>
                             <template #title>{{ child.title }}</template>
@@ -36,11 +37,13 @@
                     </el-sub-menu>
 
                     <!-- 普通菜单项 -->
-                    <el-menu-item v-else :index="item.path">
+                    <el-menu-item v-else :index="item.path || ''">
                         <el-icon><component :is="item.icon" /></el-icon>
+                        
                         <template #title>{{ item.title }}</template>
                     </el-menu-item>
                 </template>
+                
             </el-menu>
         </el-aside>
 
@@ -68,6 +71,11 @@
                         </span>
                         <template #dropdown>
                             <el-dropdown-menu>
+                                    <el-dropdown-item
+      v-if="!isSuperAdmin"
+      command="profile" :icon="UserFilled"
+    >
+    个人中心</el-dropdown-item>
                                 <el-dropdown-item command="logout" :icon="SwitchButton">
                                     退出登录
                                 </el-dropdown-item>
@@ -99,6 +107,7 @@ import {
 } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { menus, type MenuItem } from '@/config/menus'
+import { showSuccess } from '@/utils/message'
 
 const route = useRoute()
 const router = useRouter()
@@ -108,12 +117,11 @@ const systemTitle = '药房管理系统'
 const isCollapse = ref(false)
 
 const activeMenu = computed(() => route.path)
-
+const isSuperAdmin = computed(() => userStore.userId === -1)
+// ★ 用 permission 判断
 function hasPermission(item: MenuItem): boolean {
-    const userRoles = userStore.roles || []
-    if (userRoles.length === 0) return true
-    if (!item.roles || item.roles.length === 0) return true
-    return item.roles.some((r) => userRoles.includes(r))
+    if (!item.permission) return true
+    return userStore.hasPermission(item.permission)
 }
 
 const filteredMenus = computed<MenuItem[]>(() => {
@@ -139,6 +147,10 @@ function handleSelect(index: string) {
 }
 
 function handleCommand(command: string) {
+      if (command === 'profile') {
+    router.push('/profile')
+    return
+  }
     if (command === 'logout') handleLogout()
 }
 
@@ -150,7 +162,6 @@ async function handleLogout() {
             cancelButtonText: '取消'
         })
         userStore.logout()
-        ElMessage.success('已退出登录')
         router.push('/login')
     } catch {
         // 用户取消
@@ -163,33 +174,48 @@ async function handleLogout() {
     height: 100%;
 }
 
+/* ===== 侧边栏 ===== */
 .aside {
-    background-color: #304156;
+    background-color: #1a3a1a;
     transition: width 0.28s;
     overflow-x: hidden;
 }
 
+/* Logo 区 */
 .logo {
     height: 60px;
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 0 18px;
-    background-color: #2b3c54;
+    padding: 1px;
+    background-color: #ffffff;
+    border-bottom: 1px solid rgba(103, 194, 58, 0.15);
     overflow: hidden;
     white-space: nowrap;
 }
 
 .logo-text {
-    color: #fff;
-    font-size: 16px;
+    color:  #67c23a;
+    font-size: 20px;
     font-weight: 600;
 }
 
+/* ===== 菜单 ===== */
 .aside :deep(.el-menu) {
+    background-color: transparent; 
+    --el-menu-bg-color: transparent; 
+    --el-menu-text-color: #c8d6c8;
+    --el-menu-hover-bg-color: #245024;
+    --el-menu-active-color: #67c23a;
     border-right: none;
 }
 
+.aside :deep(.el-menu-item.is-active) {
+    background-color: rgba(103, 194, 58, 0.15);
+    border-right: 3px solid #67c23a;
+}
+
+/* 折叠时隐藏文字 */
 .aside :deep(.el-menu--collapse .el-sub-menu__title span),
 .aside :deep(.el-menu--collapse .el-menu-item span) {
     height: 0;
@@ -198,6 +224,7 @@ async function handleLogout() {
     visibility: hidden;
 }
 
+/* ===== 顶栏 ===== */
 .header {
     display: flex;
     align-items: center;
@@ -220,7 +247,7 @@ async function handleLogout() {
 }
 
 .collapse-btn:hover {
-    color: #409eff;
+    color: #67c23a;
 }
 
 .page-title {
@@ -244,13 +271,10 @@ async function handleLogout() {
 }
 
 .avatar {
-    background-color: #667eea;
+    background-color: #67c23a;   /* 改成品牌绿 */
 }
 
-.username {
-    font-size: 14px;
-}
-
+/* ===== 主内容区 ===== */
 .main {
     background-color: #f0f2f5;
     padding: 20px;

@@ -3,9 +3,13 @@ import { ElMessage } from 'element-plus'
 
 export interface ImportResult {
     total: number
-    successCount: number
+    successCount: number   // 新增条数
+    updateCount: number    // 更新条数
+    skipCount: number      // 跳过条数
     failCount: number
     errors?: string[]
+    skippedItems?: string[] // 跳过的唯一键列表
+    updatedItems?: string[] // 更新的唯一键列表
 }
 
 /**
@@ -16,11 +20,17 @@ export interface ImportResult {
  */
 export async function importExcel(
     url: string,
-    file: File,
+    fileOrFormData: File | FormData,
     onProgress?: (percent: number) => void
 ): Promise<ImportResult> {
-    const formData = new FormData()
-    formData.append('file', file)
+    // ★ 兼容 File 和 FormData
+    let formData: FormData
+    if (fileOrFormData instanceof FormData) {
+        formData = fileOrFormData
+    } else {
+        formData = new FormData()
+        formData.append('file', fileOrFormData)
+    }
 
     try {
         const res = await request.post(url, formData, {
@@ -35,14 +45,17 @@ export async function importExcel(
             }
         })
 
-        // 兼容不同的返回结构
         const data = res.data || res
         return {
-            total: data.total || 0,
-            successCount: data.successCount || 0,
-            failCount: data.failCount || 0,
-            errors: data.errors || []
-        }
+    total: data.total || 0,
+    successCount: data.successCount || 0,
+    updateCount: data.updateCount || 0,
+    skipCount: data.skipCount || 0,
+    failCount: data.failCount || 0,
+    errors: data.errors || [],
+    skippedItems: data.skippedItems || [],
+    updatedItems: data.updatedItems || []
+}
     } catch (e: any) {
         console.error('导入失败:', e)
         ElMessage.error(e.response?.data?.msg || '导入失败，请检查文件格式')
@@ -72,3 +85,4 @@ export function formatFileSize(bytes: number): string {
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
     return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
 }
+

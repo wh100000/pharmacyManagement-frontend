@@ -17,7 +17,7 @@
     "paths": {
       "@/*": ["src/*"]
     },
-    "types": ["element-plus/global", "node"]
+    "types": ["element-plus/global"]
   },
   "include": [
     "src/**/*.ts",
@@ -27,5 +27,5 @@
     "auto-imports.d.ts",
     "components.d.ts"
   ],
-  "references": [{ "path": "./tsconfig.node.json" }]
+  // "references": [{ "path": "./tsconfig.node.json" }]
 }

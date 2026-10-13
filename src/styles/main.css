@@ -1,4 +1,6 @@
-/* 全局基础样式 */
+/* ============================================================
+   全局基础样式
+   ============================================================ */
 * {
   margin: 0;
   padding: 0;
@@ -12,10 +14,172 @@ body,
   width: 100%;
 }
 
+/* ============================================================
+   覆盖 Element Plus 字号变量
+   !important 必须，否则会被 Element Plus 后加载的样式覆盖
+   ============================================================ */
+:root {
+  --el-font-size-base: 18px !important;        /* 基础字号 */
+  --el-font-size-small: 13px !important;       /* small 组件（按钮、标签等） */
+  --el-font-size-large: 17px !important;       /* large 组件 */
+  --el-font-size-extra-large: 19px !important; /* extra-large 组件 */
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
     Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  font-size: 14px;
+  font-size: 15px;                             /* 与 --el-font-size-base 一致 */
   color: #303133;
   background-color: #f0f2f5;
+}
+
+/* ============================================================
+   表格全局规范
+   ============================================================ */
+
+/* 1. 表头：不换行、省略、加粗 */
+.el-table th .cell {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: #303133;
+}
+
+/* 覆盖 size="small" 表格的字号 */
+.el-table--small {
+  font-size: 15px;
+}
+
+.el-table--small .cell {
+  font-size: 15px;
+}
+
+/* 2. 单元格：只保证不换行，省略交给 show-overflow-tooltip */
+.el-table td .cell {
+  white-space: nowrap;
+}
+
+/* 3. 行高统一（min-height 更安全，内容多时不会被撑破） */
+.el-table th,
+.el-table td {
+  min-height: 48px;
+}
+
+/* 4. 表格外层横向滚动兜底（列多、字号大时） */
+.el-card__body {
+  overflow-x: auto;
+}
+
+/* ============================================================
+   表格操作列：统一对齐（企业级做法）
+   给操作列 el-table-column 加 class-name="action-column" 即可
+   ============================================================ */
+
+/* 操作列单元格：水平排列、垂直居中、不换行 */
+.el-table .action-column .cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* 操作列内按钮：flex 布局，去掉默认 margin */
+.el-table .action-column .el-button {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+}
+
+/* 按钮内文字 + 图标：水平对齐、垂直居中 */
+.el-table .action-column .el-button > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* 按钮内图标：垂直居中 */
+.el-table .action-column .el-button .el-icon {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+}
+
+/* 操作列内下拉：垂直居中 */
+.el-table .action-column .el-dropdown {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ============================================================
+   表格操作列按钮字号（关键：含 span，否则 link 按钮可能不生效）
+   ============================================================ */
+.el-table .el-button,
+.el-table .el-button > span {
+  font-size: 15px !important;
+}
+
+/* ============================================================
+   兜底：Element Plus 按钮字号
+   若个别按钮不跟随变量，这段强制统一
+   ============================================================ */
+.el-button,
+.el-button > span {
+  font-size: 15px !important;
+}
+
+/* 表格内按钮通常略小，单独覆盖回 14px */
+.el-table .el-button,
+.el-table .el-button > span {
+  font-size: 14px !important;
+}
+
+/* ============================================================
+   表单控件字号（输入框、下拉框、标签等）
+   ============================================================ */
+.el-input__inner,
+.el-textarea__inner,
+.el-select__placeholder,
+.el-select__selected-item,
+.el-form-item__label {
+  font-size: 15px !important;
+}
+
+/* ============================================================
+   弹窗、消息、下拉菜单字号
+   ============================================================ */
+.el-dialog__title,
+.el-dialog__body,
+.el-message,
+.el-message-box__content,
+.el-dropdown-menu__item {
+  font-size: 15px !important;
+}
+
+/* ============================================================
+   分页、标签字号
+   ============================================================ */
+.el-pagination,
+.el-tag {
+  font-size: 14px !important;
+}
+
+/* ============================================================
+   侧边菜单字号（如果项目有侧边栏）
+   ============================================================ */
+.el-menu-item,
+.el-sub-menu__title {
+  font-size: 20px !important;
+}
+
+/* ★ 表格操作列按钮字号（覆盖 small、link、span 所有情况） */
+.el-table .el-button,
+.el-table .el-button *,
+.el-table .el-button.is-link,
+.el-table .el-button.is-link *,
+.el-table .el-button--small,
+.el-table .el-button--small *,
+.el-table .action-column .el-button,
+.el-table .action-column .el-button * {
+  font-size: 15px !important;
 }

@@ -1,13 +1,13 @@
 {
   "compilerOptions": {
-    "composite": true,
+    // "composite": true,
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "allowSyntheticDefaultImports": true,
     "strict": true,
-    "noEmit": false,
+    "noEmit": true,
     "types": ["node"],
-    "outDir": "./dist-node",           // 添加：指定输出目录
+    // "outDir": "./dist-node",           // 添加：指定输出目录
     "target": "ES2020",                // 添加：指定目标版本
     "esModuleInterop": true,           // 添加：更好的模块互操作性
     "skipLibCheck": true,              // 添加：跳过库检查

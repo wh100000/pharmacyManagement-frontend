@@ -4,95 +4,110 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   Refresh,
-  Cpu,
   WarningFilled,
-  Document,
   Box,
-  Setting,
-  View,
-  ShoppingCart
+  ShoppingCart,
+  FirstAidKit
+  // 设备/处方交付时恢复以下图标
+  // Cpu,
+  // Setting,
+  // Document
 } from '@element-plus/icons-vue'
-import { useUserStore } from '@/stores/user'
 import {
   getPharmacyWorkbench,
   type PharmacyWorkbenchData,
-  type DeviceStatusCount,
-  type StockAlertItem,
-  type PrescriptionOverview
+  type StockAlertItem
+  // 设备/处方交付时恢复以下类型
+  // type DeviceStatusCount,
+  // type PrescriptionOverview
 } from '@/api/dashboard'
+import { getPharmacyList, type PharmacyOption } from '@/api/pharmacy'
+import type { TableRow } from '@/types/table'
 
 const router = useRouter()
-const userStore = useUserStore()
 
-// 数据
+// ===== 数据 =====
 const data = ref<PharmacyWorkbenchData | null>(null)
 const loading = ref(false)
 
-// 自动刷新
+// ===== 药房下拉（新模型） =====
+const pharmacyOptions = ref<PharmacyOption[]>([])
+const selectedPharmacyId = ref<number | undefined>(undefined)
+
+// 当前展示的药房名（单药房直接显示，多药房跟随下拉）
+const currentPharmacyName = computed(() => {
+  if (selectedPharmacyId.value == null) return ''
+  const hit = pharmacyOptions.value.find(p => p.id === selectedPharmacyId.value)
+  return hit?.name ?? ''
+})
+
+// ===== 自动刷新 =====
 const AUTO_REFRESH_SECONDS = 30
 const autoRefresh = ref(true)
 const countdown = ref(AUTO_REFRESH_SECONDS)
 let timer: number | undefined
 
-// 当前药房ID（自动从登录用户获取）
-const pharmacyId = computed(() => userStore.pharmacyId)
+// ===== 库存预警列表 =====
+const stockAlerts = computed<StockAlertItem[]>(() => data.value?.lowStockDrugs ?? [])
 
-// 设备状态卡片配置
-const deviceCards = computed(() => {
-  const s: DeviceStatusCount = data.value?.deviceStatus ?? {
-    online: 0,
-    offline: 0,
-    fault: 0,
-    maintenance: 0
-  }
-  return [
-    { label: '在线', value: s.online, icon: Cpu, color: '#67c23a', bg: '#f0f9eb' },
-    { label: '离线', value: s.offline, icon: Cpu, color: '#909399', bg: '#f4f4f5' },
-    { label: '故障', value: s.fault, icon: WarningFilled, color: '#f56c6c', bg: '#fef0f0' },
-    { label: '维护中', value: s.maintenance, icon: Setting, color: '#e6a23c', bg: '#fdf6ec' }
-  ]
-})
-
-// 今日处方概览
-const rxOverview = computed<PrescriptionOverview>(() => {
-  return (
-    data.value?.prescriptionOverview ?? {
-      pending: 0,
-      processing: 0,
-      completed: 0
-    }
-  )
-})
-
-// 库存预警列表
-const stockAlerts = computed<StockAlertItem[]>(() => data.value?.stockAlerts ?? [])
-
-// 快捷操作
+// ===== 快捷操作 =====
 const quickActions = [
-  { title: '设备巡检', desc: '前往设备巡检与登记', icon: Cpu, color: '#409eff', route: '/device' },
-  { title: '药品入库', desc: '录入或更新药品库存', icon: ShoppingCart, color: '#67c23a', route: '/stock' },
-  { title: '查看设备列表', desc: '查看本药房全部设备', icon: View, color: '#e6a23c', route: '/device' }
+  {
+    title: '药品入库',
+    desc: '录入或更新药品库存',
+    icon: ShoppingCart,
+    color: '#67c23a',
+    route: '/stock'
+  },
+  {
+    title: '药品管理',
+    desc: '查看药品档案',
+    icon: FirstAidKit,
+    color: '#409eff',
+    route: '/drug'
+  },
+  {
+    title: '库存管理',
+    desc: '查看库存列表',
+    icon: Box,
+    color: '#e6a23c',
+    route: '/stock'
+  }
 ]
 
-// 库存进度（当前/预警 占比，用于进度条显示）
-function stockPercent(item: StockAlertItem): number {
-  if (!item.alertLine || item.alertLine <= 0) return 100
-  return Math.min(Math.round((item.currentStock / item.alertLine) * 100), 100)
-}
-// 是否低于预警线
-function isLowStock(item: StockAlertItem): boolean {
-  return item.currentStock <= item.alertLine
+// ===== 库存进度 =====
+function stockPercent(item: TableRow<StockAlertItem>): number {
+  if (!item.threshold || item.threshold <= 0) return 100
+  return Math.min(Math.round((item.currentStock / item.threshold) * 100), 100)
 }
 
-// 拉取数据
+function isLowStock(item: TableRow<StockAlertItem>): boolean {
+  return item.currentStock <= item.threshold
+}
+
+// ===== 加载药房下拉 =====
+async function loadPharmacyOptions() {
+  try {
+    const list = await getPharmacyList()
+    pharmacyOptions.value = list || []
+    if (pharmacyOptions.value.length > 0) {
+      selectedPharmacyId.value = pharmacyOptions.value[0].id
+    }
+  } catch (e) {
+    console.error('加载药房列表失败:', e)
+    pharmacyOptions.value = []
+  }
+}
+
+// ===== 拉取数据 =====
 async function fetchData() {
-  if (!pharmacyId.value) {
-    ElMessage.warning('当前用户未绑定药房，无法加载工作台数据')
+  if (!selectedPharmacyId.value) {
+    ElMessage.warning('请选择药房')
     return
   }
   loading.value = true
   try {
-    data.value = await getPharmacyWorkbench(pharmacyId.value)
+    data.value = await getPharmacyWorkbench(selectedPharmacyId.value)
   } catch (e) {
     console.error('加载药房工作台数据失败:', e)
   } finally {
@@ -109,20 +124,25 @@ function goRoute(route: string) {
   router.push(route)
 }
 
-// 自动刷新：每秒倒计时，到 0 触发刷新
+// ===== 自动刷新 =====
 function startTimer() {
   timer = window.setInterval(() => {
     if (!autoRefresh.value) return
     countdown.value -= 1
-    if (countdown.value <= 0) {
-      fetchData()
-      countdown.value = AUTO_REFRESH_SECONDS
-    }
+if (countdown.value <= 0) {
+  if (selectedPharmacyId.value) {
+    fetchData()
+  }
+  countdown.value = AUTO_REFRESH_SECONDS
+}
   }, 1000)
 }
 
-onMounted(() => {
-  fetchData()
+onMounted(async () => {
+  await loadPharmacyOptions()
+  if (selectedPharmacyId.value) {
+    fetchData()
+  }
   startTimer()
 })
 
@@ -130,18 +150,38 @@ onBeforeUnmount(() => {
   if (timer) window.clearInterval(timer)
 })
 </script>
-
 <template>
   <div v-loading="loading" class="workbench">
     <!-- 头部 -->
     <div class="workbench-header">
-      <div class="header-info">
-        <h2 class="title">药房工作台</h2>
-        <span v-if="pharmacyId" class="subtitle">
-          当前药房ID：{{ pharmacyId }}
-        </span>
-        <span v-else class="subtitle warning">未绑定药房</span>
-      </div>
+<div class="header-info">
+  <h2 class="title">药房工作台</h2>
+
+  <!-- 多药房：下拉选 -->
+  <el-select
+    v-if="pharmacyOptions.length > 1"
+    v-model="selectedPharmacyId"
+    placeholder="选择药房"
+    size="small"
+    style="width: 180px"
+    @change="fetchData"
+  >
+    <el-option
+      v-for="p in pharmacyOptions"
+      :key="p.id"
+      :label="p.name"
+      :value="p.id"
+    />
+  </el-select>
+
+  <!-- 单药房：直接显示名称 -->
+  <span v-else-if="pharmacyOptions.length === 1" class="subtitle">
+    {{ currentPharmacyName }}
+  </span>
+
+  <!-- 无可访问药房 -->
+  <span v-else class="subtitle warning">无可访问药房</span>
+</div>
       <div class="header-actions">
         <span class="auto-tip">
           <el-switch v-model="autoRefresh" size="small" />
@@ -153,7 +193,10 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- 设备状态卡片 -->
+    <!-- ============================================== -->
+    <!-- 设备状态卡片（设备交付时取消注释）                -->
+    <!-- ============================================== -->
+    <!--
     <el-card shadow="never" class="section-card">
       <template #header>
         <div class="section-title">
@@ -168,73 +211,71 @@ onBeforeUnmount(() => {
               <component :is="card.icon" />
             </el-icon>
             <div class="status-info">
-              <div class="status-value" :style="{ color: card.color }">
-                {{ card.value }}
-              </div>
+              <div class="status-value" :style="{ color: card.color }">{{ card.value }}</div>
               <div class="status-label">{{ card.label }}</div>
             </div>
           </div>
         </el-col>
       </el-row>
     </el-card>
+    -->
 
-    <!-- 今日处方概览 + 快捷操作 -->
-    <el-row :gutter="16">
-      <el-col :xs="24" :md="12">
-        <el-card shadow="never" class="section-card">
-          <template #header>
-            <div class="section-title">
-              <el-icon><Document /></el-icon>
-              <span>今日处方概览</span>
-            </div>
-          </template>
-          <el-row :gutter="16">
-            <el-col :span="8">
-              <div class="rx-block rx-pending">
-                <div class="rx-value">{{ rxOverview.pending }}</div>
-                <div class="rx-label">待处理</div>
-              </div>
-            </el-col>
-            <el-col :span="8">
-              <div class="rx-block rx-processing">
-                <div class="rx-value">{{ rxOverview.processing }}</div>
-                <div class="rx-label">进行中</div>
-              </div>
-            </el-col>
-            <el-col :span="8">
-              <div class="rx-block rx-completed">
-                <div class="rx-value">{{ rxOverview.completed }}</div>
-                <div class="rx-label">已完成</div>
-              </div>
-            </el-col>
-          </el-row>
-        </el-card>
-      </el-col>
+    <!-- ============================================== -->
+    <!-- 今日处方概览（处方交付时取消注释）                -->
+    <!-- ============================================== -->
+    <!--
+    <el-card shadow="never" class="section-card">
+      <template #header>
+        <div class="section-title">
+          <el-icon><Document /></el-icon>
+          <span>今日处方概览</span>
+        </div>
+      </template>
+      <el-row :gutter="16">
+        <el-col :span="8">
+          <div class="rx-block rx-pending">
+            <div class="rx-value">{{ rxOverview.pending }}</div>
+            <div class="rx-label">待处理</div>
+          </div>
+        </el-col>
+        <el-col :span="8">
+          <div class="rx-block rx-processing">
+            <div class="rx-value">{{ rxOverview.inProgress }}</div>
+            <div class="rx-label">进行中</div>
+          </div>
+        </el-col>
+        <el-col :span="8">
+          <div class="rx-block rx-completed">
+            <div class="rx-value">{{ rxOverview.completed }}</div>
+            <div class="rx-label">已完成</div>
+          </div>
+        </el-col>
+      </el-row>
+    </el-card>
+    -->
 
-      <el-col :xs="24" :md="12">
-        <el-card shadow="never" class="section-card">
-          <template #header>
-            <div class="section-title">
-              <el-icon><Box /></el-icon>
-              <span>快捷操作</span>
+    <!-- 快捷操作 -->
+    <el-card shadow="never" class="section-card">
+      <template #header>
+        <div class="section-title">
+          <el-icon><Box /></el-icon>
+          <span>快捷操作</span>
+        </div>
+      </template>
+      <el-row :gutter="16">
+        <el-col v-for="act in quickActions" :key="act.title" :xs="24" :sm="8">
+          <div class="action-card" @click="goRoute(act.route)">
+            <el-icon class="action-icon" :color="act.color" :size="32">
+              <component :is="act.icon" />
+            </el-icon>
+            <div class="action-info">
+              <div class="action-title">{{ act.title }}</div>
+              <div class="action-desc">{{ act.desc }}</div>
             </div>
-          </template>
-          <el-row :gutter="16">
-            <el-col v-for="act in quickActions" :key="act.title" :xs="24" :sm="8">
-              <div class="action-card" @click="goRoute(act.route)">
-                <el-icon class="action-icon" :color="act.color" :size="32">
-                  <component :is="act.icon" />
-                </el-icon>
-                <div class="action-info">
-                  <div class="action-title">{{ act.title }}</div>
-                  <div class="action-desc">{{ act.desc }}</div>
-                </div>
-              </div>
-            </el-col>
-          </el-row>
-        </el-card>
-      </el-col>
-    </el-row>
+          </div>
+        </el-col>
+      </el-row>
+    </el-card>
 
     <!-- 库存预警列表 -->
     <el-card shadow="never" class="section-card">
@@ -248,7 +289,7 @@ onBeforeUnmount(() => {
         </div>
       </template>
       <el-table :data="stockAlerts" border stripe style="width: 100%">
-        <el-table-column type="index" label="序号" width="60" align="center" />
+        <el-table-column type="index" label="序号" width="70" align="center" />
         <el-table-column prop="drugName" label="药品名称" min-width="180" show-overflow-tooltip />
         <el-table-column label="当前库存" width="160" align="center">
           <template #default="{ row }">
@@ -259,7 +300,7 @@ onBeforeUnmount(() => {
         </el-table-column>
         <el-table-column label="预警线" width="120" align="center">
           <template #default="{ row }">
-            {{ row.alertLine }}{{ row.unit || '' }}
+            {{ row.threshold }}{{ row.unit || '' }}
           </template>
         </el-table-column>
         <el-table-column label="库存占比" min-width="200">
@@ -280,10 +321,7 @@ onBeforeUnmount(() => {
           </template>
         </el-table-column>
       </el-table>
-      <el-empty
-        v-if="!loading && !stockAlerts.length"
-        description="暂无库存预警"
-      />
+      <el-empty v-if="!loading && !stockAlerts.length" description="暂无库存预警" />
     </el-card>
   </div>
 </template>
@@ -364,76 +402,6 @@ onBeforeUnmount(() => {
   margin-left: 4px;
 }
 
-/* 设备状态卡片 */
-.status-card {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 20px;
-  border-radius: 8px;
-  transition: transform 0.2s;
-}
-
-.status-card:hover {
-  transform: translateY(-2px);
-}
-
-.status-icon {
-  flex-shrink: 0;
-}
-
-.status-value {
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-
-.status-label {
-  font-size: 14px;
-  color: #606266;
-  margin-top: 4px;
-}
-
-/* 处方概览 */
-.rx-block {
-  text-align: center;
-  padding: 24px 0;
-  border-radius: 8px;
-}
-
-.rx-pending {
-  background: #ecf5ff;
-}
-.rx-processing {
-  background: #fdf6ec;
-}
-.rx-completed {
-  background: #f0f9eb;
-}
-
-.rx-value {
-  font-size: 32px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.rx-pending .rx-value {
-  color: #409eff;
-}
-.rx-processing .rx-value {
-  color: #e6a23c;
-}
-.rx-completed .rx-value {
-  color: #67c23a;
-}
-
-.rx-label {
-  font-size: 14px;
-  color: #606266;
-  margin-top: 6px;
-}
-
 /* 快捷操作 */
 .action-card {
   display: flex;
@@ -473,4 +441,70 @@ onBeforeUnmount(() => {
   color: #f56c6c;
   font-weight: 600;
 }
+
+/* ============================================== */
+/* 设备状态卡片样式（设备交付时恢复）                 */
+/* ============================================== */
+/*
+.status-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 8px;
+  transition: transform 0.2s;
+}
+
+.status-card:hover {
+  transform: translateY(-2px);
+}
+
+.status-icon {
+  flex-shrink: 0;
+}
+
+.status-value {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-label {
+  font-size: 14px;
+  color: #606266;
+  margin-top: 4px;
+}
+*/
+
+/* ============================================== */
+/* 今日处方概览样式（处方交付时恢复）                 */
+/* ============================================== */
+/*
+.rx-block {
+  text-align: center;
+  padding: 24px 0;
+  border-radius: 8px;
+}
+
+.rx-pending { background: #ecf5ff; }
+.rx-processing { background: #fdf6ec; }
+.rx-completed { background: #f0f9eb; }
+
+.rx-value {
+  font-size: 32px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rx-pending .rx-value { color: #409eff; }
+.rx-processing .rx-value { color: #e6a23c; }
+.rx-completed .rx-value { color: #67c23a; }
+
+.rx-label {
+  font-size: 14px;
+  color: #606266;
+  margin-top: 6px;
+}
+*/
 </style>

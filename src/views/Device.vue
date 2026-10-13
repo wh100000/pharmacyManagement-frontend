@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import type { TableRow } from '@/types/table'
 import { Search, Refresh, Plus } from '@element-plus/icons-vue'
 import {
   getDevicePage,
@@ -15,11 +16,12 @@ import {
   type DeviceForm
 } from '@/api/device'
 import { getPharmacyList, type PharmacyOption } from '@/api/pharmacy'
-
+import { PAGINATION_DEFAULTS } from '@/config/pagination'
+const showPharmacyFilter = computed(() => pharmacyOptions.value.length > 1)
 // ===== 查询条件 =====
 const query = reactive<DeviceQuery>({
-  pageNum: 1,
-  pageSize: 10,
+  pageNum: PAGINATION_DEFAULTS.pageNum,
+  pageSize: PAGINATION_DEFAULTS.pageSize,
   deviceCode: '',
   status: undefined,
   pharmacyId: undefined
@@ -76,17 +78,6 @@ function handleReset() {
   fetchList()
 }
 
-function handleSizeChange(size: number) {
-  query.pageSize = size
-  query.pageNum = 1
-  fetchList()
-}
-
-function handleCurrentChange(page: number) {
-  query.pageNum = page
-  fetchList()
-}
-
 // ===== 新增/编辑弹窗 =====
 const formDialogVisible = ref(false)
 const dialogMode = ref<'add' | 'edit'>('add')
@@ -119,7 +110,7 @@ function handleAdd() {
   formDialogVisible.value = true
 }
 
-function handleEdit(row: Device) {
+function handleEdit(row: TableRow<Device>) {
   resetForm()
   dialogMode.value = 'edit'
   form.id = row.id
@@ -157,13 +148,13 @@ async function submitForm() {
 const viewDialogVisible = ref(false)
 const viewData = ref<Device | null>(null)
 
-function handleView(row: Device) {
+function handleView(row: TableRow<Device>) {
   viewData.value = row
   viewDialogVisible.value = true
 }
 
 // ===== 删除 =====
-async function handleDelete(row: Device) {
+async function handleDelete(row: TableRow<Device>) {
   try {
     await ElMessageBox.confirm(`确定删除设备「${row.deviceCode}」吗？`, '提示', {
       type: 'warning',
@@ -185,7 +176,7 @@ const activateDeviceId = ref<number>(0)
 const activationCode = ref<string>('')
 const activating = ref(false)
 
-async function handleActivate(row: Device) {
+async function handleActivate(row: TableRow<Device>) {
   try {
     const res = await generateActivationCode(row.id)
     activationCode.value = res.activationCode
@@ -225,7 +216,7 @@ const bindDeviceId = ref<number>(0)
 const bindPharmacyId = ref<number | undefined>(undefined)
 const binding = ref(false)
 
-function handleBind(row: Device) {
+function handleBind(row: TableRow<Device>) {
   bindDeviceId.value = row.id
   bindPharmacyId.value = row.pharmacyId
   bindDialogVisible.value = true
@@ -262,7 +253,7 @@ function activationTagType(activation: number) {
 function activationText(activation: number) {
   return activation === 1 ? '已激活' : '未激活'
 }
-function pharmacyDisplay(row: Device) {
+function pharmacyDisplay(row: TableRow<Device>) {
   return row.pharmacyName || (row.pharmacyId ? `药房${row.pharmacyId}` : '未绑定')
 }
 
@@ -301,7 +292,7 @@ onMounted(() => {
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="所属药房">
+        <el-form-item v-if="showPharmacyFilter" label="所属药房">
           <el-select
             v-model="query.pharmacyId"
             placeholder="全部"
@@ -337,7 +328,7 @@ onMounted(() => {
         stripe
         style="width: 100%"
       >
-        <el-table-column type="index" label="序号" width="60" align="center" />
+        <el-table-column type="index" label="序号" width="70" align="center" />
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="deviceCode" label="设备编号" min-width="140" show-overflow-tooltip />
         <el-table-column label="型号" min-width="140">
@@ -386,16 +377,13 @@ onMounted(() => {
 
       <!-- 分页 -->
       <div class="pagination">
-        <el-pagination
-          v-model:current-page="query.pageNum"
-          v-model:page-size="query.pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          layout="total, sizes, prev, pager, next, jumper"
-          background
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
+        <MyPagination
+  v-if="total > 0"
+  v-model:page-num="query.pageNum"
+  v-model:page-size="query.pageSize"
+  :total="total"
+  @change="fetchList"
+/>
       </div>
     </el-card>
 

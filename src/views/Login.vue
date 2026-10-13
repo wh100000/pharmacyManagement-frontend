@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import type { FormInstance, FormRules } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
+import { showSuccess, showError } from '@/utils/message'
 import type { LoginParams } from '@/api/auth'
 
 const router = useRouter()
@@ -13,44 +14,61 @@ const userStore = useUserStore()
 const loginFormRef = ref<FormInstance>()
 const loading = ref(false)
 
-// 登录表单数据
 const loginForm = reactive<LoginParams>({
   username: '',
   password: ''
 })
 
-// 表单验证规则
 const rules: FormRules<LoginParams> = {
   username: [
-    { required: true, message: '请输入用户名', trigger: 'blur' },
-    { min: 3, max: 20, message: '用户名长度为 3-20 个字符', trigger: 'blur' }
+    {
+      validator: (_rule, value, callback) => {
+        if (!value) return callback(new Error('请输入用户名'))
+        if (value.length > 20) return callback(new Error('用户名不能超过 20 个字符'))
+        callback()
+      },
+      trigger: 'blur'
+    }
   ],
   password: [
-    { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, max: 20, message: '密码长度为 6-20 个字符', trigger: 'blur' }
+    { required: true, message: '请输入密码', trigger: 'blur' }
   ]
 }
 
-// 登录处理：调用 /api/auth/login
+/** 防止 Open Redirect：只允许站内路径 */
+function safeRedirect(redirect: unknown): string {
+  const path = typeof redirect === 'string' ? redirect : ''
+  if (path.startsWith('/') && !path.startsWith('//')) {
+    return path
+  }
+  return '/dashboard/pharmacy'
+}
+
 async function handleLogin(): Promise<void> {
   if (!loginFormRef.value) return
-  await loginFormRef.value.validate(async (valid) => {
-    if (!valid) return
-    loading.value = true
-    try {
-      await userStore.login(loginForm)
-      ElMessage.success('登录成功')
-      // 登录成功后跳转到 /dashboard（或重定向地址）
-      const redirect = (route.query.redirect as string) || '/dashboard/pharmacy'
-      router.push(redirect)
-    } catch (error) {
-      // 错误已由响应拦截器统一提示，此处兜底
-      const msg = error instanceof Error ? error.message : '登录失败，请稍后重试'
-      ElMessage.error(msg)
-    } finally {
-      loading.value = false
-    }
-  })
+
+  try {
+    await loginFormRef.value.validate()
+  } catch {
+    return
+  }
+
+  if (loading.value) return
+  loading.value = true
+
+  try {
+    await userStore.login(loginForm)
+    showSuccess('登录成功')
+    router.push(safeRedirect(route.query.redirect))
+  } catch (error: any) {
+    const msg =
+      error?.response?.data?.message ||
+      error?.message ||
+      '登录失败，请稍后重试'
+    showError(msg)
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 
@@ -59,9 +77,11 @@ async function handleLogin(): Promise<void> {
     <div class="login-bg"></div>
     <el-card class="login-card" shadow="always">
       <div class="login-header">
-        <div class="logo">
-          <el-icon :size="40" color="#fff"><FirstAidKit /></el-icon>
-        </div>
+        <!-- <div class="logo"> -->
+          <!-- <el-icon :size="40" color="#fff"><FirstAidKit /></el-icon> -->
+        <!-- </div> -->
+          <img src="/logo.png" alt="药房管理系统" class="logo-img" width="80" height="80" />
+
         <h1 class="login-title">药房管理系统</h1>
         <p class="login-subtitle">Pharmacy Management System</p>
       </div>

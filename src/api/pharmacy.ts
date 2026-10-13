@@ -29,9 +29,11 @@ export interface Pharmacy {
   id: number
   name: string
   code: string
-  region: string
+  regionCode: string
+    regionPath?: string[]    // ← 省/市/区 code 数组，用于级联回显
+  regionFullName?: string  // ← 如 "海南省/海口市/秀英区"，用于展示
   address: string
-  phone: string
+  contactPhone: string
   status: number
   createTime?: string
 }
@@ -40,18 +42,18 @@ export interface Pharmacy {
 export interface PharmacyQuery {
   pageNum: number
   pageSize: number
-  name?: string
-  region?: string
+  keyword?: string
+  status?: number
+  regionCode?: string
 }
 
 // 新增/编辑表单
 export interface PharmacyForm {
   id?: number
   name: string
-  code: string
-  region: string
+  regionCode: string
   address: string
-  phone: string
+  contactPhone: string
 }
 
 // 获取全部药房（下拉选项用） GET /api/pharmacy/list
@@ -74,10 +76,28 @@ export function updatePharmacy(id: number, data: PharmacyForm): Promise<Pharmacy
   return request.put(`/pharmacy/${id}`, data) as unknown as Promise<Pharmacy>
 }
 
-// 删除药房 DELETE /api/pharmacy/{id}
-export function deletePharmacy(id: number): Promise<void> {
-  return request.delete(`/pharmacy/${id}`) as unknown as Promise<void>
+// 查关联统计
+export interface PharmacyReferences {
+  orgRoleCount: number 
+  drugStockCount: number
+  deviceCount: number
+  prescriptionCount: number
 }
+
+export function getPharmacyReferences(id: number): Promise<PharmacyReferences> {
+  return request.get(`/pharmacy/${id}/references`)
+}
+
+// 普通删除（有引用会报错）
+export function deletePharmacy(id: number): Promise<void> {
+  return request.delete(`/pharmacy/${id}`)
+}
+
+// 级联删除（超管）
+export function cascadeDeletePharmacy(id: number): Promise<void> {
+  return request.delete(`/pharmacy/${id}/cascade`)
+}
+
 
 // 启用药房 POST /api/pharmacy/{id}/enable
 export function enablePharmacy(id: number): Promise<Pharmacy> {

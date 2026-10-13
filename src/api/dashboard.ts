@@ -78,14 +78,16 @@ export interface DeviceStatusCount {
   maintenance: number // 维护中
 }
 
-// 库存预警项
+// 库存预警项（后端字段：lowStockDrugs）
 export interface StockAlertItem {
-  id: number
+  drugId: number
   drugName: string
   currentStock: number
-  alertLine: number
+  threshold: number        // ← alertLine 改成 threshold
   unit?: string
 }
+
+
 
 // 今日处方概览
 export interface PrescriptionOverview {
@@ -97,9 +99,11 @@ export interface PrescriptionOverview {
 // 药房工作台数据
 export interface PharmacyWorkbenchData {
   deviceStatus: DeviceStatusCount
-  stockAlerts: StockAlertItem[]
+  lowStockDrugs: StockAlertItem[]
   prescriptionOverview: PrescriptionOverview
 }
+
+
 
 // 药房工作台 GET /api/dashboard/pharmacy?pharmacyId={当前用户药房ID}
 export function getPharmacyWorkbench(pharmacyId: number): Promise<PharmacyWorkbenchData> {
