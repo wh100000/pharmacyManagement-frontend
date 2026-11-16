@@ -5,18 +5,26 @@ import Components from "unplugin-vue-components/vite";
 import { ElementPlusResolver } from "unplugin-vue-components/resolvers";
 import { fileURLToPath, URL } from "node:url";
 import checker from 'vite-plugin-checker'
-import { visualizer } from 'rollup-plugin-visualizer'   // ★ 新增
+import { visualizer } from 'rollup-plugin-visualizer'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     vue(),
     AutoImport({
       imports: ['vue', 'vue-router', 'pinia'],
-      resolvers: [ElementPlusResolver()],
+      resolvers: [
+        ElementPlusResolver({
+          importStyle: 'css',   // ★ 新增
+        }),
+      ],
       dts: 'auto-imports.d.ts',
     }),
     Components({
-      resolvers: [ElementPlusResolver()],
+      resolvers: [
+        ElementPlusResolver({
+          importStyle: 'css',   // ★ 新增
+        }),
+      ],
       dts: 'components.d.ts',
     }),
     checker({
@@ -27,19 +35,20 @@ export default defineConfig({
         initialIsOpen: false,
       },
     }),
-    visualizer({                                         // ★ 新增
+    // ★ 只在 --mode analyze 时启用
+    mode === 'analyze' && visualizer({
       open: true,
       gzipSize: true,
       brotliSize: true,
       filename: 'dist/stats.html',
     }),
-  ],
+  ].filter(Boolean),
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
-  build: {                                               // ★ 新增
+  build: {
     rollupOptions: {
       output: {
         manualChunks: {
@@ -56,7 +65,7 @@ export default defineConfig({
     open: true,
     proxy: {
       "/api/": {
-        target: "http://localhost:8080",
+        target: "http://192.168.2.6:8080",
         changeOrigin: true,
         configure: (proxy) => {
           proxy.on("proxyReq", (proxyReq, req) => {
@@ -80,4 +89,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

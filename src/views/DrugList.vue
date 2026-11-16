@@ -11,6 +11,21 @@
             @select="handleSearch"
           />
         </el-form-item>
+        <el-form-item label="厂商" >
+          <el-select
+            v-model="query.manufacturerId"
+            placeholder="请选择厂商"
+            filterable
+            clearable
+          >
+            <el-option
+              v-for="item in manufacturerOptions"
+              :key="item.id"
+              :label="item.manufacturerName + (item.manufacturerName ? ' (' + item.manufacturerName + ')' : '')"
+              :value="item.id"
+            />
+          </el-select>
+        </el-form-item>
         <el-form-item>
           <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
           <el-button :icon="Refresh" @click="handleReset">重置</el-button>
@@ -372,6 +387,7 @@ const query = reactive<DrugQuery>({
   pageSize: PAGINATION_DEFAULTS.pageSize,
   keyword: '',
   category: undefined,
+  manufacturerId: undefined,
   drugForm: undefined
 })
 

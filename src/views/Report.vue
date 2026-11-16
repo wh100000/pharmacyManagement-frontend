@@ -280,8 +280,8 @@ onMounted(() => {
           <el-form inline @submit.prevent>
             <el-form-item label="汇总方式">
               <el-radio-group v-model="stockGroupBy" @change="fetchStockSummary">
-                <el-radio-button label="drug">按药品</el-radio-button>
-                <el-radio-button label="batch">按批号</el-radio-button>
+                <el-radio-button value="drug">按药品</el-radio-button>
+                <el-radio-button value="batch">按批号</el-radio-button>
               </el-radio-group>
             </el-form-item>
 
@@ -304,11 +304,11 @@ onMounted(() => {
 
             <el-form-item label="日期">
               <el-radio-group v-model="stockTimeRange" @change="onStockRangeChange">
-                <el-radio-button label="today">今天</el-radio-button>
-                <el-radio-button label="week">近 7 天</el-radio-button>
-                <el-radio-button label="month">近 30 天</el-radio-button>
-                <el-radio-button label="all">全部</el-radio-button>
-                <el-radio-button label="custom">自定义</el-radio-button>
+                <el-radio-button value="today">今天</el-radio-button>
+                <el-radio-button value="week">近 7 天</el-radio-button>
+                <el-radio-button value="month">近 30 天</el-radio-button>
+                <el-radio-button value="all">全部</el-radio-button>
+                <el-radio-button value="custom">自定义</el-radio-button>
               </el-radio-group>
 
               <el-date-picker
@@ -433,11 +433,11 @@ onMounted(() => {
 
             <el-form-item label="日期">
               <el-radio-group v-model="maintainerTimeRange" @change="onMaintainerRangeChange">
-                <el-radio-button label="today">今天</el-radio-button>
-                <el-radio-button label="week">近 7 天</el-radio-button>
-                <el-radio-button label="month">近 30 天</el-radio-button>
-                <el-radio-button label="all">全部</el-radio-button>
-                <el-radio-button label="custom">自定义</el-radio-button>
+                <el-radio-button value="today">今天</el-radio-button>
+                <el-radio-button value="week">近 7 天</el-radio-button>
+                <el-radio-button value="month">近 30 天</el-radio-button>
+                <el-radio-button value="all">全部</el-radio-button>
+                <el-radio-button value="custom">自定义</el-radio-button>
               </el-radio-group>
 
               <el-date-picker

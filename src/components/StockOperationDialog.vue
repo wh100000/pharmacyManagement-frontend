@@ -93,7 +93,7 @@
       <!-- 调整表单（已合并“修正有效期”功能） -->
       <template v-if="mode === 'adjust'">
         <el-form-item label="批号" prop="batchNo">
-          <el-input v-model="form.batchNo" placeholder="请输入批号" readonly />
+          <el-input v-model="form.batchNo" placeholder="请输入批号"  :readonly="isRowOperation" />
         </el-form-item>
 
         <el-form-item label="生产日期" prop="productionDate">
@@ -264,10 +264,10 @@ const diffColor = computed(() => {
 // ===== 生命周期 & 数据初始化 =====
 watch(() => props.visible, async (val) => {
   if (val) {
-    if (drugOptions.value.length === 0) {
-      const res = await getDrugList()
-      drugOptions.value = res || []
-    }
+    // if (drugOptions.value.length === 0) {
+    //   const res = await getDrugList()
+    //   drugOptions.value = res || []
+    // }
 
     if (props.rowData) {
       Object.assign(form, {

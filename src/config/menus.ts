@@ -113,6 +113,12 @@ export const menus: MenuItem[] = [
       icon: 'Key',
       permission: 'login-log:view',
     },
+    {
+      title: '库存日志',
+      path: '/stock-log',
+      icon: 'Box',
+      permission: 'stock-log:view',
+    },
   ],
 }
 ]

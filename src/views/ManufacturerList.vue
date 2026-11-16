@@ -50,6 +50,7 @@
       <div class="toolbar">
         <el-button type="primary" :icon="Plus" @click="handleAdd">新增厂商</el-button>
         <el-button type="success" :icon="UploadFilled" @click="handleImport">导入</el-button>
+        <el-button type="success" :icon="UploadFilled" @click="handleImportRule">导入条码规则</el-button>
         <el-button :icon="Refresh" @click="fetchList">刷新</el-button>
       </div>
 
@@ -98,6 +99,13 @@
       template-url="/manufacturer/template"
       template-name="厂商导入模板"
       @success="fetchList"
+    />
+        <ImportDialog
+      v-model="importRuleVisible"
+      title="导入条码规则"
+      upload-url="/manufacturer/barcode-rule/import"
+      template-url="/manufacturer/barcode-rule/template"
+      template-name="条码规则导入模板"
     />
 
     <!-- 新增/编辑弹窗 -->
@@ -532,9 +540,14 @@ async function handleDelete(row: TableRow<Manufacturer>) {
 
 // ===== 导入弹窗 =====
 const importVisible = ref(false)
+const importRuleVisible = ref(false)
 
 function handleImport() {
   importVisible.value = true
+}
+
+function handleImportRule() {
+  importRuleVisible.value = true
 }
 
 // ===== 生命周期 =====

@@ -2,10 +2,21 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
-import './styles/main.css'
 import { useUserStore } from '@/stores/user'
 import { permission } from '@/directives/permission'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
+// import 'element-plus/dist/index.css'
+// ★ Element Plus 样式先
+import 'element-plus/theme-chalk/el-message-box.css'
+import 'element-plus/theme-chalk/el-message.css'
+import 'element-plus/theme-chalk/el-notification.css'
+import 'element-plus/theme-chalk/el-loading.css'
+import 'element-plus/theme-chalk/el-overlay.css'   // 遮罩/定位，关键
+import 'element-plus/theme-chalk/el-button.css'   // 弹窗按钮，保险
+
+// ★ 自己的样式后
+import './styles/main.css'
+
 import MyPagination from '@/components/MyPagination/index.vue'
 
 const app = createApp(App)

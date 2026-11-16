@@ -173,6 +173,16 @@ const routes: RouteRecordRaw[] = [
     requiresAuth: true,
   },
 },
+{
+  path: 'stock-log',
+  name: 'StockLog',
+  component: () => import('@/views/StockLog.vue'),
+  meta: {
+    title: '库存日志',
+    permission: 'stock-log:view',      
+    requiresAuth: true,
+  },
+},
       {
   path: 'profile',
   name: 'Profile',

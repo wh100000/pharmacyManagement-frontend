@@ -334,11 +334,9 @@ import {
   type StockLog,
   type StockLogQuery,
 } from "@/api/stock";
-import { getDrugList, type DrugOption } from "@/api/drug";
 import { getPharmacyList, type PharmacyOption } from "@/api/pharmacy";
 import { PAGINATION_DEFAULTS } from '@/config/pagination'
 // ===== 下拉选项 =====
-const drugOptions = ref<DrugOption[]>([]);
 const pharmacyOptions = ref<PharmacyOption[]>([]);
 const showPharmacySelect = computed(() => pharmacyOptions.value.length > 1);
 const showPharmacyFilter = computed(() => pharmacyOptions.value.length > 1);
@@ -382,15 +380,10 @@ async function fetchList() {
 
 async function fetchOptions() {
   try {
-    const [drugs, pharmacies] = await Promise.allSettled([
-      getDrugList(),
-      getPharmacyList(),
-    ]);
-    if (drugs.status === "fulfilled") drugOptions.value = drugs.value || [];
-    if (pharmacies.status === "fulfilled")
-      pharmacyOptions.value = pharmacies.value || [];
+    const pharmacies = await getPharmacyList()
+    pharmacyOptions.value = pharmacies || []
   } catch (e) {
-    console.error("加载下拉选项失败:", e);
+    console.error("加载下拉选项失败:", e)
   }
 }
 

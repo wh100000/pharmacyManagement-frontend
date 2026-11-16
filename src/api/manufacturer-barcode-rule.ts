@@ -68,3 +68,17 @@ export function toggleRuleStatus(id: number): Promise<void> {
 export function testParse(id: number, barcode?: string): Promise<BarcodeParseResult> {
   return request.post(`/manufacturer/barcode-rule/${id}/test`, { barcode }) as unknown as Promise<BarcodeParseResult>
 }
+
+/** 下载条码规则模板 */
+export function downloadRuleTemplate() {
+  return request.get<Blob>('/manufacturer/barcode-rule/template', { responseType: 'blob' })
+}
+
+/** 导入条码规则 */
+export function importRule(file: File) {
+  const formData = new FormData()
+  formData.append('file', file)
+  return request.post<void>('/manufacturer/barcode-rule/import', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}

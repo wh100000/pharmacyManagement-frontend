@@ -152,11 +152,11 @@ onMounted(() => {
         <!-- 时间范围 -->
         <el-form-item label="时间">
           <el-radio-group v-model="timeRange" @change="onRangeChange">
-            <el-radio-button label="today">今天</el-radio-button>
-            <el-radio-button label="week">近 7 天</el-radio-button>
-            <el-radio-button label="month">近 30 天</el-radio-button>
-            <el-radio-button label="all">全部</el-radio-button>
-            <el-radio-button label="custom">自定义</el-radio-button>
+            <el-radio-button value="today">今天</el-radio-button>
+            <el-radio-button value="week">近 7 天</el-radio-button>
+            <el-radio-button value="month">近 30 天</el-radio-button>
+            <el-radio-button value="all">全部</el-radio-button>
+            <el-radio-button value="custom">自定义</el-radio-button>
           </el-radio-group>
 
           <el-date-picker
